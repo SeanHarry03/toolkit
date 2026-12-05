@@ -1,131 +1,49 @@
-# Excel 转换为json
+# Excel 转 JSON
 
-# 代码
-source/ 基础的源码
+简体中文 · [English](README.en.md)
 
-WorkSpace/ 可执行的桌面程序，工程
+将 `.xlsx` 工作簿批量导出为 JSON 的 Windows 桌面工具，基于 .NET 8、WPF 和 ClosedXML。可以按文件和工作表配置导出规则，并选择将生成的 JSON 同步到 Cocos 项目。
 
+## 从源码运行
 
-# 运行
+在 Windows 上安装 .NET 8 SDK，然后在仓库根目录的 PowerShell 中运行：
 
-打开 WorkSpace/publish/ExcelToJson.exe 运行
-
-## 源码字段
-
-在路径的所有 .xlsx 需要跳过不转换的子表
-
-```aiexclude
-excludeSheets 字段
-``` 
-
-针对单独的.xlsx 转换规则
-
-```plantuml
-fileRules 字段
+```powershell
+dotnet run --project .\WorkSpace\ExcelToJson.csproj
 ```
 
-```plantuml
-["策划案.xlsx"] = new FileRule
-    {
-    //策划案.xlsx 里面所有的子表的规则
-        Sheets = new Dictionary<string, SheetRule>
-        {
-        //子表1
-            ["道具配置表"] = new SheetRule
-            {
-                //输出的json文件名字
-                OutputName = "xx.json",
-                
-                //转换数据 行范围[1,10]
-                RowRange = new RowRangeDef(1, 10),
-                
-                // 列范围
-                ColRange = new ColRangeDef("B", "AE"),
-                
-                // 跳过的列不转换
-                ExcludeCols = ["G"],
-                
-                // 自定义表头映射（列字母 → 字段名）
-                // 添加此规则，那么行1 就是实际的数据内容的第一行；
-                // 不添加此规则则使用 行1 为json的键值
-                CustomHeaders = new Dictionary<string, string>
-                {
-                    ["B"] = "id",
-                    ["C"] = "name",
-                    ["D"] = "des",
-                    ["E"] = "describeValues",
-                }
-                
-                /**
-                把B列 对应上面的CustomHeaders 作为一列内容的json的key
-                {
-                    "id1":
-                    {
-                        "id":"id1,
-                        "name":"张三"
-                        "des":"描述文本1",
-                    }                
-                }
-                */
-                KeyColumn = "id",
-                
-                //选择在没有设置KeyColumn 的时候，输出数组还是使用自然序号输出 1、2、3
-                NoKeyOutputMode = NoKeyOutputMode.RowIndexObject,
-                NoKeyOutputMode = NoKeyOutputMode.Array,
-                
-                //指定哪些列为数组 (Excel 里面的内容格式 "1001,1002") 使用逗号分割
-                ArrayFields=["describeValues"]
-                
-                //当某一列的数据为空，是否输出的json字段删除。
-                RemoveEmpty = true,
-                
-                // RoundFields = new List<string> { "H", "upgradeGold", "buildGoldCost" }, 指定列取整
-                // 指定全部列取整
-                RoundFields = new List<string> { "*" },
-                
-                //计算得出，Excel原本不存在的列。写入到json
-                ComputedColumns = new Dictionary<string, Func<IReadOnlyDictionary<string, object?>, object?>>
-                {
-                    ["spiritId"] = row =>
-                    {
-                        var spiritType = GetDouble(row, "spiritType");
-                        var level = GetDouble(row, "level");
-                        return spiritType * 100 + level;
-                    }
-                },
-            }
-        }
-    }
+如需生成可分发的 Windows x64 版本：
+
+```powershell
+dotnet publish .\WorkSpace\ExcelToJson.csproj -c Release -r win-x64 --self-contained true -o .\WorkSpace\publish
 ```
 
-在一个表Sheet 里面 还需要划分出来不同的表
+发布后，运行 `WorkSpace/publish/ExcelToJson.exe`。
 
-```plantuml
-    SubTables = new Dictionary<string, SubTableRule>
-    {
-        ["601"] = new SubTableRule
-        {
-            RowRange = new RowRangeDef(50, 80),
-            ColRange = new ColRangeDef("C", "D"),
-            CustomHeaders = new Dictionary<string, string>
-            {
-                ["C"] = "id",
-                ["D"] = "probability",
-            },
-            WrapWithSubKey = true,
-            OutputName = "默认道具和祈福签配置经典.json",
-        },
-    }
-    
-    //WrapWithSubKey
-    // 使用外面的键作为子表的key。
-    /**
-    {
-        601:[ 子表(50,80)行 [C,D]列 的所有的内容]
-    }
-    */
-    //OutputName 设置相同的文件则把SubTable的内容输出到相同的文件中
-    
- 
-    
-```
+## 转换工作表
+
+1. 在设置中选择 **Excel 目录**和 **JSON 输出目录**。在左侧选择或添加工作簿的文件名，再点击 **扫描**。
+2. 勾选要导出的工作表，按需编辑行列范围、表头和输出文件名。自动读取行数默认开启，会从起始行向下读取，遇到当前区域的首个空行时停止。
+3. 点击 **开始转换**生成 JSON。点击 **保存规则**可把配置保存到程序目录的 `rules.json`。
+
+### 常用规则
+
+| 规则 | 用途 |
+| --- | --- |
+| `ExcludeSheets` / `FileRules` | 全局排除指定工作表，或按工作簿设置转换规则。 |
+| `RowStart`、`RowEnd`、`ColStart`、`ColEnd`、`ExcludeCols` | 选定数据区域并跳过指定列。关闭自动读取后使用固定结束行。 |
+| `CustomHeaders` / `ComputedColumns` | 将列对应到 JSON 字段名，或用表达式生成额外字段。 |
+| `KeyColumn` / `NoKeyOutputMode` | 按字段值输出对象。没有键列时，可选数组或按行序号索引的对象。 |
+| `ArrayFields`、`RemoveEmpty`、`RoundFields` | 将逗号分隔的值转为数组、移除空字段或对数字取整。 |
+| `SubTables` / `WrapWithSubKey` | 将工作表中的多个区域分别转换，可用子表的键包裹输出。可给子表指定各自的文件名。 |
+| `OutputName` | 自定义生成的 JSON 文件名。 |
+
+完整配置字段见 [RuleModels.cs](WorkSpace/RuleModels.cs)，内置规则见 [BuiltInRules.cs](WorkSpace/BuiltInRules.cs)。早期的 C# 转换示例保留在 [source/Program.cs](source/Program.cs)。
+
+## SVN 与 Cocos 同步
+
+配置 SVN 工作副本、JSON 输出目录和 Cocos 目标目录后，可用 **一键更新并同步**先更新工作副本，再转换并复制文件。只有开启 **复制 JSON 到 Cocos** 的工作表才会复制，默认关闭。如果程序未找到 `svn.exe`，可在 **同步设置**中选取本机 SVN 客户端。 [同步说明](WorkSpace/codex/SVN同步使用说明.md)
+
+## 许可证
+
+本分支的项目代码和文档采用 [Apache License 2.0](LICENSE)。第三方组件适用各自的许可证。 [SVN 组件许可证与声明](WorkSpace/codex/tools/svn/Licenses)
